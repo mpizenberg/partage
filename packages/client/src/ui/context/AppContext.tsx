@@ -311,6 +311,7 @@ export const AppProvider: Component<{ children: JSX.Element }> = (props) => {
   const [groupMetadata, setGroupMetadata] = createSignal<GroupMetadataState>({
     name: '',
     links: [],
+    defaultCurrency: 'USD',
   });
 
   // Phase 5: Invitations & Multi-User
@@ -624,6 +625,7 @@ export const AppProvider: Component<{ children: JSX.Element }> = (props) => {
           subtitle: metadata?.subtitle,
           description: metadata?.description,
           links: metadata?.links,
+          defaultCurrency: currency,
         },
         groupKey
       );
@@ -761,6 +763,16 @@ export const AppProvider: Component<{ children: JSX.Element }> = (props) => {
                 const groupKey = await importSymmetricKey(groupKeyBase64);
                 const metadata = await store.getGroupMetadata(groupId, groupKey);
                 setGroupMetadata(metadata);
+
+                // Sync defaultCurrency from CRDT into local group
+                if (metadata.defaultCurrency !== refreshedGroup.defaultCurrency) {
+                  const currencyUpdatedGroup = {
+                    ...refreshedGroup,
+                    defaultCurrency: metadata.defaultCurrency,
+                  };
+                  await db.saveGroup(currencyUpdatedGroup);
+                  setActiveGroup(currencyUpdatedGroup);
+                }
               } catch (metaErr) {
                 console.warn('[AppContext] Failed to refresh group metadata:', metaErr);
               }
@@ -784,9 +796,16 @@ export const AppProvider: Component<{ children: JSX.Element }> = (props) => {
           const groupKey = await importSymmetricKey(groupKeyBase64);
           const metadata = await store.getGroupMetadata(groupId, groupKey);
           setGroupMetadata(metadata);
+
+          // Sync defaultCurrency from CRDT into local group
+          if (metadata.defaultCurrency !== group.defaultCurrency) {
+            const updatedGroup = { ...group, defaultCurrency: metadata.defaultCurrency };
+            await db.saveGroup(updatedGroup);
+            setActiveGroup(updatedGroup);
+          }
         } catch (metaErr) {
           console.warn('[AppContext] Failed to load group metadata:', metaErr);
-          setGroupMetadata({ name: 'Unnamed Group', links: [] });
+          setGroupMetadata({ name: 'Unnamed Group', links: [], defaultCurrency: 'USD' });
         }
       }
 
@@ -1552,10 +1571,14 @@ export const AppProvider: Component<{ children: JSX.Element }> = (props) => {
         console.warn('Could not fetch group metadata, using defaults');
       }
 
+      // Decrypt group metadata from CRDT to get defaultCurrency
+      const groupKey = await importSymmetricKey(groupKeyBase64);
+      const metadata = await newLoroStore.getGroupMetadata(groupId, groupKey);
+
       // Create the group object (name is now in encrypted metadata)
       const group: Group = {
         id: groupId,
-        defaultCurrency: 'USD', // Default, will be synced from CRDT
+        defaultCurrency: metadata.defaultCurrency,
         createdAt: groupRecord?.createdAt || Date.now(),
         createdBy: groupRecord?.createdBy || currentIdentity.publicKeyHash,
         currentKeyVersion: 1, // Simplified: always version 1

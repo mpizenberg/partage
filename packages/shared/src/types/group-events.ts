@@ -48,4 +48,5 @@ export interface GroupMetadataState {
   subtitle?: string;
   description?: string;
   links: GroupLink[];
+  defaultCurrency: string;
 }

@@ -976,7 +976,13 @@ export class LoroEntryStore {
    */
   async setGroupMetadata(
     groupId: string,
-    metadata: { name: string; subtitle?: string; description?: string; links?: GroupLink[] },
+    metadata: {
+      name: string;
+      subtitle?: string;
+      description?: string;
+      links?: GroupLink[];
+      defaultCurrency: string;
+    },
     groupKey: CryptoKey
   ): Promise<void> {
     // Validate name is non-empty
@@ -990,6 +996,7 @@ export class LoroEntryStore {
       subtitle: metadata.subtitle ?? '',
       description: metadata.description ?? '',
       links: metadata.links ?? [],
+      defaultCurrency: metadata.defaultCurrency,
     };
 
     const encrypted = await encryptJSON(sensitiveData, groupKey);
@@ -1009,12 +1016,12 @@ export class LoroEntryStore {
   async getGroupMetadata(groupId: string, groupKey: CryptoKey): Promise<GroupMetadataState> {
     const metaMap = this.groupMetadata.get(groupId);
     if (!metaMap || !(metaMap instanceof LoroMap)) {
-      return { name: 'Unnamed Group', links: [] };
+      return { name: 'Unnamed Group', links: [], defaultCurrency: 'USD' };
     }
 
     const encryptedPayload = metaMap.get('encryptedPayload') as string | undefined;
     if (!encryptedPayload) {
-      return { name: 'Unnamed Group', links: [] };
+      return { name: 'Unnamed Group', links: [], defaultCurrency: 'USD' };
     }
 
     try {
@@ -1024,6 +1031,7 @@ export class LoroEntryStore {
         subtitle: string;
         description: string;
         links: GroupLink[];
+        defaultCurrency: string;
       }>(encrypted, groupKey);
 
       return {
@@ -1031,10 +1039,11 @@ export class LoroEntryStore {
         subtitle: decrypted.subtitle || undefined,
         description: decrypted.description || undefined,
         links: decrypted.links || [],
+        defaultCurrency: decrypted.defaultCurrency,
       };
     } catch (error) {
       console.warn(`[LoroEntryStore] Failed to decrypt group metadata for ${groupId}:`, error);
-      return { name: 'Unnamed Group', links: [] };
+      return { name: 'Unnamed Group', links: [], defaultCurrency: 'USD' };
     }
   }
 
@@ -1050,8 +1059,12 @@ export class LoroEntryStore {
     // Get previous metadata to detect changes
     const previousMetadata = await this.getGroupMetadata(groupId, groupKey);
 
-    // Update the metadata state
-    await this.setGroupMetadata(groupId, updates, groupKey);
+    // Update the metadata state, preserving defaultCurrency from previous metadata
+    await this.setGroupMetadata(
+      groupId,
+      { ...updates, defaultCurrency: previousMetadata.defaultCurrency },
+      groupKey
+    );
 
     // Create event if name changed
     if (previousMetadata.name !== updates.name) {
