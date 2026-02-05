@@ -200,7 +200,17 @@ export const EntryCard: Component<EntryCardProps> = (props) => {
     const userId = identity()?.publicKeyHash;
     if (!userId) return null;
 
-    const beneficiary = expense.beneficiaries.find((b) => b.memberId === userId);
+    const store = loroStore();
+    const canonicalUserId = store
+      ? store.resolveCanonicalMemberId(userId)
+      : userId;
+
+    const beneficiary = expense.beneficiaries.find((b) => {
+      const canonicalId = store
+        ? store.resolveCanonicalMemberId(b.memberId)
+        : b.memberId;
+      return canonicalId === canonicalUserId;
+    });
     if (!beneficiary) return null;
 
     if (beneficiary.splitType === 'exact' && beneficiary.amount !== undefined) {
