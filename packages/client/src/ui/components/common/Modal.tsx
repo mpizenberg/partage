@@ -7,42 +7,40 @@ export interface ModalProps {
   children: JSX.Element;
 }
 
-// Track if we're currently closing a modal to prevent double-back
-let isClosingFromBackButton = false;
+// Track open modals and their close handlers
+const modalCloseHandlers = new Map<symbol, () => void>();
+
+// Handle back button: close the most recently opened modal
+function handlePopState() {
+  const entries = Array.from(modalCloseHandlers.entries());
+  const lastEntry = entries[entries.length - 1];
+  if (lastEntry) {
+    const [modalId, closeHandler] = lastEntry;
+    modalCloseHandlers.delete(modalId);
+    closeHandler();
+  }
+}
+
+// Register global listener once
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', handlePopState);
+}
 
 export const Modal: Component<ModalProps> = (props) => {
-  let pushedState = false;
+  const modalId = Symbol();
 
-  // Handle mobile back button navigation
   createEffect(() => {
     if (props.isOpen) {
-      // Push a state to history when modal opens
-      const modalId = `modal-${Date.now()}`;
-      window.history.pushState({ modalId }, '');
-      pushedState = true;
-
-      // Handle popstate (back button)
-      const handlePopState = () => {
-        if (pushedState) {
-          pushedState = false;
-          isClosingFromBackButton = true;
-          props.onClose();
-          // Reset flag after a short delay
-          setTimeout(() => {
-            isClosingFromBackButton = false;
-          }, 50);
-        }
-      };
-
-      window.addEventListener('popstate', handlePopState);
+      // Push history state for this modal
+      window.history.pushState({ modal: true }, '');
+      modalCloseHandlers.set(modalId, props.onClose);
 
       onCleanup(() => {
-        window.removeEventListener('popstate', handlePopState);
-        // Clean up history state when modal closes normally (not via back button)
-        if (pushedState && !isClosingFromBackButton) {
-          pushedState = false;
-          window.history.back();
-        }
+        modalCloseHandlers.delete(modalId);
+        // Don't call history.back() here - it causes race conditions when
+        // transitioning between modals. The history entry becomes orphaned
+        // but is harmless; the next back button press will just be a no-op
+        // since no modal is registered for it.
       });
     }
   });
