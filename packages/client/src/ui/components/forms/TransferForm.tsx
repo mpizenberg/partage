@@ -21,7 +21,7 @@ export interface TransferFormProps {
 }
 
 export const TransferForm: Component<TransferFormProps> = (props) => {
-  const { members, activeGroup, identity } = useAppContext();
+  const { members, activeGroup, identity, loroStore } = useAppContext();
   const { t } = useI18n();
 
   // Sorted active members: current user first, then others alphabetically (case-insensitive)
@@ -48,6 +48,12 @@ export const TransferForm: Component<TransferFormProps> = (props) => {
     return new Date(timestamp).toISOString().split('T')[0] || '';
   };
 
+  // Resolve member ID to canonical ID (handles re-linked members)
+  const resolveId = (memberId: string): string => {
+    const store = loroStore();
+    return store ? store.resolveCanonicalMemberId(memberId) : memberId;
+  };
+
   // Check if we're in edit mode (initialData is a full TransferEntry with id)
   const isEditMode = () => !!(props.initialData && 'id' in props.initialData);
 
@@ -67,8 +73,12 @@ export const TransferForm: Component<TransferFormProps> = (props) => {
   const [defaultCurrencyAmount, setDefaultCurrencyAmount] = createSignal(
     getInitialValue('defaultCurrencyAmount', null)?.toString() || ''
   );
-  const [from, setFrom] = createSignal(getInitialValue('from', ''));
-  const [to, setTo] = createSignal(getInitialValue('to', ''));
+  const [from, setFrom] = createSignal(
+    getInitialValue('from', '') ? resolveId(getInitialValue('from', '')) : ''
+  );
+  const [to, setTo] = createSignal(
+    getInitialValue('to', '') ? resolveId(getInitialValue('to', '')) : ''
+  );
   const [date, setDate] = createSignal(
     props.initialData && 'date' in props.initialData
       ? formatDateForInput(props.initialData.date)

@@ -26,7 +26,7 @@ export interface ExpenseFormProps {
 }
 
 export const ExpenseForm: Component<ExpenseFormProps> = (props) => {
-  const { members, activeGroup, identity } = useAppContext();
+  const { members, activeGroup, identity, loroStore } = useAppContext();
   const { t } = useI18n();
 
   // Sorted active members: current user first, then others alphabetically (case-insensitive)
@@ -51,12 +51,18 @@ export const ExpenseForm: Component<ExpenseFormProps> = (props) => {
 
   const [showDepartedMembers, setShowDepartedMembers] = createSignal(false);
 
+  // Resolve member ID to canonical ID (handles re-linked members)
+  const resolveId = (memberId: string): string => {
+    const store = loroStore();
+    return store ? store.resolveCanonicalMemberId(memberId) : memberId;
+  };
+
   // Helper functions to extract initial data
   const getInitialBeneficiaries = (): Set<string> => {
     if (!props.initialData) {
       return new Set([identity()?.publicKeyHash || '']);
     }
-    return new Set(props.initialData.beneficiaries.map((b) => b.memberId));
+    return new Set(props.initialData.beneficiaries.map((b) => resolveId(b.memberId)));
   };
 
   const getInitialSplitType = (): SplitType => {
@@ -71,7 +77,7 @@ export const ExpenseForm: Component<ExpenseFormProps> = (props) => {
     if (props.initialData) {
       props.initialData.beneficiaries.forEach((b) => {
         if (b.splitType === 'shares' && b.shares !== undefined) {
-          map.set(b.memberId, b.shares);
+          map.set(resolveId(b.memberId), b.shares);
         }
       });
     }
@@ -83,7 +89,7 @@ export const ExpenseForm: Component<ExpenseFormProps> = (props) => {
     if (props.initialData) {
       props.initialData.beneficiaries.forEach((b) => {
         if (b.splitType === 'exact' && b.amount !== undefined) {
-          map.set(b.memberId, b.amount);
+          map.set(resolveId(b.memberId), b.amount);
         }
       });
     }
@@ -124,7 +130,9 @@ export const ExpenseForm: Component<ExpenseFormProps> = (props) => {
 
   // Single payer mode
   const [payerId, setPayerId] = createSignal(
-    props.initialData?.payers[0]?.memberId || identity()?.publicKeyHash || ''
+    props.initialData?.payers[0]?.memberId
+      ? resolveId(props.initialData.payers[0].memberId)
+      : identity()?.publicKeyHash || ''
   );
 
   // Multiple payers mode
@@ -132,14 +140,14 @@ export const ExpenseForm: Component<ExpenseFormProps> = (props) => {
     if (!props.initialData) {
       return new Set([identity()?.publicKeyHash || '']);
     }
-    return new Set(props.initialData.payers.map((p) => p.memberId));
+    return new Set(props.initialData.payers.map((p) => resolveId(p.memberId)));
   };
 
   const getInitialPayerAmounts = (): Map<string, number> => {
     const map = new Map<string, number>();
     if (props.initialData) {
       props.initialData.payers.forEach((p) => {
-        map.set(p.memberId, p.amount);
+        map.set(resolveId(p.memberId), p.amount);
       });
     }
     return map;
